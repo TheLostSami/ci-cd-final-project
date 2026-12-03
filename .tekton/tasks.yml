@@ -8,7 +8,7 @@ spec:
     - name: source
   steps:
     - name: remove
-      image: alpine:latest
+      image: python:3.9-slim
       workingDir: $(workspaces.source.path)
       script: |
         #!/bin/sh
@@ -60,3 +60,20 @@ spec:
         set -e
         pip install flake8
         flake8 $(params.args)
+---
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: openshift-client
+spec:
+  params:
+    - name: SCRIPT
+      type: string
+      default: "oc help"
+  steps:
+    - name: oc
+      image: image-registry.openshift-image-registry.svc:5000/openshift/tools:latest
+      script: |
+        #!/bin/bash
+        set -eo pipefail
+        $(params.SCRIPT)

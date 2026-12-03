@@ -1,0 +1,101 @@
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  creationTimestamp: "2026-12-03T00:56:30Z"
+  generation: 3
+  name: cd-pipeline
+  namespace: sn-labs-sbouanani
+  resourceVersion: "3163321508"
+  uid: 240b78bb-37e4-4493-bb2b-f0b3d1e98af5
+spec:
+  params:
+  - default: ci-cd-final-project
+    name: app-name
+    type: string
+  - default: image-registry.openshift-image-registry.svc:5000/sn-labs-sbouanani/ci-cd-final-project:latest
+    name: build-image
+    type: string
+  tasks:
+  - name: cleanup
+    taskRef:
+      kind: Task
+      name: cleanup
+    workspaces:
+    - name: source
+      workspace: output
+  - name: git-clone
+    params:
+    - name: url
+      value: https://github.com/TheLostSami/ci-cd-final-project.git
+    - name: revision
+      value: main
+    - name: deleteExisting
+      value: "true"
+    runAfter:
+    - cleanup
+    taskRef:
+      kind: ClusterTask
+      name: git-clone
+    workspaces:
+    - name: output
+      workspace: output
+  - name: flake8
+    params:
+    - name: args
+      value: --max-line-length=127 .
+    runAfter:
+    - git-clone
+    taskRef:
+      kind: Task
+      name: flake8
+    workspaces:
+    - name: source
+      workspace: output
+  - name: nose
+    params:
+    - name: args
+      value: -v --with-spec --spec-color --with-coverage --cover-package=service
+    runAfter:
+    - flake8
+    taskRef:
+      kind: Task
+      name: nose
+    workspaces:
+    - name: source
+      workspace: output
+  - name: buildah
+    params:
+    - name: IMAGE
+      value: $(params.build-image)
+    - name: DOCKERFILE
+      value: ./Dockerfile
+    - name: CONTEXT
+      value: .
+    - name: STORAGE_DRIVER
+      value: vfs
+    - name: FORMAT
+      value: oci
+    - name: TLS_VERIFY
+      value: "true"
+    - name: SKIP_PUSH
+      value: "false"
+    runAfter:
+    - nose
+    taskRef:
+      kind: Task
+      name: buildah
+    workspaces:
+    - name: source
+      workspace: output
+  - name: openshift-client
+    params:
+    - name: SCRIPT
+      value: |
+        oc create deployment $(params.app-name) --image=$(params.build-image) --dry-run=client -o yaml | oc apply -f -
+    runAfter:
+    - buildah
+    taskRef:
+      kind: Task
+      name: openshift-client
+  workspaces:
+  - name: output
